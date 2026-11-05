@@ -6,9 +6,7 @@ import { fetchSupplierDashboard } from '../services/supplierBusiness';
 import { formatAOA, fetchGasProducts } from '../services/catalog';
 
 type Dashboard = { inventoryUnits: number; sales: number; orders: number; lowStock: number; pendingInvoices: number; currency: string; monthlySales?: Array<{ month: string; amount: number }> };
-type DeliveryStatus = 'COMPLETED' | 'DELIVERED';
 const deliveryStatusLabels: Record<string, string> = { COMPLETED: 'Entregue', DELIVERED: 'Entregue', DELIVERING: 'Entregando', DELIVERY_PENDING: 'Em entrega' };
-const deliveryStatusClass: Record<string, string> = { COMPLETED: 'active', DELIVERED: 'active', DELIVERING: 'ok', DELIVERY_PENDING: 'pending' };
 
 const movementLabels: Record<string, string> = { RESERVE: 'Reserva (pedido)', RELEASE: 'Saída (entrega)', ADJUSTMENT: 'Ajuste manual' };
 const movementColors: Record<string, { bg: string; fg: string }> = {
@@ -32,24 +30,28 @@ export default function SupplierStockPage() {
   const [variants, setVariants] = useState<Array<{ id: string; label: string; description: string; price: number }>>([]);
   const [orders, setOrders] = useState<SupplierOrder[]>([]);
   const [movements, setMovements] = useState<SupplierStockMovement[]>([]);
-  const [applying, setApplying] = useState(false);
   const deliveredOrders = orders.filter(o => o.status === 'COMPLETED' || o.status === 'DELIVERED');
 
   async function load() {
     setLoading(true);
     try {
-      const [data, d, ords, movs] = await Promise.all([
+      const [data, d, movs] = await Promise.all([
         fetchSupplierInventory(),
         fetchSupplierDashboard(),
-        fetchSupplierOrders().catch(() => [] as SupplierOrder[]),
         fetchSupplierInventoryMovements().catch(() => [] as SupplierStockMovement[]),
       ]);
       setItems(data);
       setValues(Object.fromEntries(data.map(i => [i.variantId, String(i.availableQty)])));
       setDash(d as unknown as Dashboard);
-      setOrders(ords);
       setMovements(movs);
-      setError('');
+      let ordersError = '';
+      try {
+        setOrders(await fetchSupplierOrders());
+      } catch (e) {
+        setOrders([]);
+        ordersError = extractMessage(e, 'Não foi possível carregar as entregas, por isso "Aplicar saídas" fica desactivado.');
+      }
+      setError(ordersError);
     } catch (e) {
       setError(extractMessage(e, 'Não foi possível carregar o stock.'));
     } finally {
@@ -112,32 +114,6 @@ export default function SupplierStockPage() {
       setError(extractMessage(e, 'Não foi possível criar o item de stock. Verifique se a variante existe.'));
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function applyDeliveries() {
-    setApplying(true); setError('');
-    try {
-      const delivered = deliveredOrders;
-      if (!delivered.length) { setError('Nenhuma entrega recente para aplicar.'); setApplying(false); return; }
-      const totals = new Map<string, number>();
-      for (const o of delivered) {
-        for (const it of (o.items ?? [])) {
-          const match = items.find(i => i.variant.name === it.variantName || i.variant.sku === it.variantName);
-          if (match) totals.set(match.variantId, (totals.get(match.variantId) ?? 0) + (it.quantity ?? 0));
-        }
-      }
-      for (const [variantId, qty] of totals) {
-        const item = items.find(i => i.variantId === variantId);
-        if (!item) continue;
-        const newQty = Math.max(0, item.availableQty - qty);
-        await updateSupplierInventory(variantId, newQty, item.reorderLevel, 'Saída confirmada por entrega.');
-      }
-      await load();
-    } catch (e) {
-      setError(extractMessage(e, 'Não foi possível aplicar saídas. Verifique se o stock está consistente.'));
-    } finally {
-      setApplying(false);
     }
   }
 
@@ -244,7 +220,7 @@ export default function SupplierStockPage() {
               ))}
             </div>
             <div style={{ marginTop: '1.25rem', padding: '0.75rem 1rem', background: '#f6f8f0', border: '1px solid #dde5d0', borderRadius: '8px', fontSize: '0.9rem', color: '#4a5a2e', lineHeight: 1.5 }}>
-              <strong style={{ color: '#2a3a1d' }}>Nota:</strong> As saídas das entregas reduzem o stock disponível. Enquanto a baixa automática não estiver activa no servidor, use o botão <strong>Aplicar saídas das entregas no inventário</strong> para atualizar as quantidades. O valor mensal é uma estimativa baseada nas vendas registadas no painel do fornecedor.
+              <strong style={{ color: '#2a3a1d' }}>Nota:</strong> O stock é reservado quando o pedido é criado e a reserva é consumida automaticamente quando a entrega é concluída. O valor mensal é uma estimativa baseada nas vendas registadas no painel do fornecedor.
             </div>
 
             <h3 style={{ marginTop: '1.5rem', fontSize: '1.1rem', color: '#2a3a1d' }}>Entradas e saídas de stock (movimentos)</h3>
@@ -273,16 +249,6 @@ export default function SupplierStockPage() {
             )}
 
             <h3 style={{ marginTop: '1.5rem', fontSize: '1.1rem', color: '#2a3a1d' }}>Entregas recentes</h3>
-            <div style={{ marginBottom: '0.6rem' }}>
-              <button className="primary-btn" disabled={applying || deliveredOrders.length === 0} onClick={() => void applyDeliveries()}>
-                {applying ? 'A processar...' : 'Aplicar saídas das entregas no inventário'}
-              </button>
-            </div>
-            <div style={{ marginBottom: '0.6rem' }}>
-              <button className="primary-btn" disabled={applying || deliveredOrders.length === 0} onClick={() => void applyDeliveries()}>
-                {applying ? 'A processar...' : 'Aplicar saídas das entregas no inventário'}
-              </button>
-            </div>
             {deliveredOrders.length > 0 ? (
               <div style={{ overflowX: 'auto' }}>
                 <table className="data-table" style={{ minWidth: '520px' }}>

@@ -304,9 +304,9 @@ export class OrderService {
             try {
               const inv = await tx.inventoryItem.findUnique({ where: { supplierId_variantId: { supplierId: supplier.id, variantId: item.variantId } } });
               if (inv) {
-                const newAvailable = Math.max(0, inv.availableQty - item.quantity);
-                await tx.inventoryItem.update({ where: { supplierId_variantId: { supplierId: supplier.id, variantId: item.variantId } }, data: { availableQty: newAvailable } });
-                await tx.inventoryMovement.create({ data: { inventoryId: inv.id, orderId: id, type: 'RELEASE', quantity: item.quantity, note: `Entrega ${to} — saída do stock.` } });
+                const newReserved = Math.max(0, inv.reservedQty - item.quantity);
+                await tx.inventoryItem.update({ where: { supplierId_variantId: { supplierId: supplier.id, variantId: item.variantId } }, data: { reservedQty: newReserved } });
+                await tx.inventoryMovement.create({ data: { inventoryId: inv.id, orderId: id, type: 'RELEASE', quantity: -item.quantity, note: `Entrega ${to} — saída do stock.` } });
               }
             } catch {}
           }

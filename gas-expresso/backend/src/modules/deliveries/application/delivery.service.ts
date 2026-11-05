@@ -131,6 +131,33 @@ export class DeliveryService {
             note: 'Entrega concluída. Pagamento deve ser tratado no momento da entrega.',
           },
         });
+        const orderWithItems = await tx.order.findUnique({
+          where: { id: delivery.orderId },
+          include: { items: true },
+        });
+        if (orderWithItems?.items?.length && orderWithItems.supplierId) {
+          const supplierId = orderWithItems.supplierId;
+          for (const item of orderWithItems.items) {
+            const inv = await tx.inventoryItem.findUnique({
+              where: { supplierId_variantId: { supplierId, variantId: item.variantId } },
+            });
+            if (!inv) continue;
+            const newReserved = Math.max(0, inv.reservedQty - item.quantity);
+            await tx.inventoryItem.update({
+              where: { supplierId_variantId: { supplierId, variantId: item.variantId } },
+              data: { reservedQty: newReserved },
+            });
+            await tx.inventoryMovement.create({
+              data: {
+                inventoryId: inv.id,
+                orderId: delivery.orderId,
+                type: 'RELEASE',
+                quantity: -item.quantity,
+                note: 'Entrega concluída — saída do stock.',
+              },
+            });
+          }
+        }
       }
 
       return this.getByIdWithClient(tx, delivery.id);
