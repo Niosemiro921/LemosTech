@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { createMediaStorage, MediaStorage } from './media.storage';
 
 interface UploadedFile {
   originalname: string;
@@ -40,8 +39,7 @@ function detectFileType(buffer: Buffer): DetectedFile | null {
 
 @Injectable()
 export class MediaService {
-  private readonly uploadDir = process.env.MEDIA_STORAGE_PATH?.trim() || join(process.cwd(), 'uploads');
-  private readonly publicBaseUrl = (process.env.MEDIA_PUBLIC_BASE_URL?.trim() || '/uploads').replace(/\/$/, '');
+  private readonly storage: MediaStorage = createMediaStorage();
 
   async storeImage(file: UploadedFile, prefix: string) {
     if (!file) throw new BadRequestException('Ficheiro obrigatório.');
@@ -68,9 +66,7 @@ export class MediaService {
   }
 
   private async write(file: UploadedFile, prefix: string, detected: DetectedFile) {
-    await mkdir(this.uploadDir, { recursive: true });
     const filename = `${prefix}-${randomUUID()}${detected.extension}`;
-    await writeFile(join(this.uploadDir, filename), file.buffer);
-    return { url: `${this.publicBaseUrl}/${filename}`, filename };
+    return this.storage.put(filename, file.buffer, detected.mimetype);
   }
 }

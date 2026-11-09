@@ -101,15 +101,89 @@ Se não usar Vercel/Netlify, pode usar o `frontend/nginx.conf` como base e publi
 
 ---
 
+## Opção C — Tudo no Render (frontend + backend + base de dados)
+
+Arquitetura: frontend estático, backend em Docker e PostgreSQL no Render. Os uploads ficam no Cloudflare R2 (gratuito), porque o disco do Render free é efémero.
+
+O ficheiro `render.yaml` na raiz cria automaticamente:
+| Recurso | Nome | Plano |
+| --- | --- | --- |
+| Backend NestJS (Docker) | `gas-expresso-api` | free |
+| Frontend React/Vite (static) | `gas-expresso-web` | grátis |
+| PostgreSQL | `gas-expresso-db` | free (expira em 90 dias) |
+
+### 1. Storage (Cloudflare R2)
+
+1. Crie um bucket (ex.: `gas-expresso-media`).
+2. Crie um token de API com permissão de escrita no bucket.
+3. Ative acesso público (domínio R2 ou custom domain) e copie a URL.
+4. Variáveis do backend:
+   ```
+   MEDIA_STORAGE_DRIVER=s3
+   S3_ENDPOINT=https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+   S3_REGION=auto
+   S3_BUCKET=gas-expresso-media
+   S3_ACCESS_KEY_ID=<access key>
+   S3_SECRET_ACCESS_KEY=<secret key>
+   S3_PUBLIC_BASE_URL=https://media.seudominio.com
+   S3_FORCE_PATH_STYLE=true
+   ```
+5. Adicione uma regra CORS no bucket permitindo `GET` do domínio do frontend (`https://gas-expresso-web.onrender.com`).
+
+### 2. Deploy no Render
+
+1. No Render: **New > Blueprint** e selecione este repositório (usa `render.yaml` na raiz).
+2. Preencha no dashboard apenas as variáveis marcadas `sync: false` (`JWT_SECRET`, credenciais `S3_*`, SMTP, billing).
+3. `DATABASE_URL` e `CORS_ORIGIN` já são ligados automaticamente pelo Blueprint.
+4. O backend aplica `prisma migrate deploy` ao arrancar (`RUN_MIGRATIONS=true`).
+5. URLs finais:
+   - Frontend: `https://gas-expresso-web.onrender.com`
+   - Backend: `https://gas-expresso-api.onrender.com/api/v1`
+
+> O plano free do Render suspende o backend após ~15 min de inatividade; o primeiro pedido após suspensão demora a responder.
+>
+> O PostgreSQL free do Render é **apagado após 90 dias**. Para uso contínuo, mude o plano da BD para pago ou troque `DATABASE_URL` para o Neon (gratuito e sem expiração) — nesse caso remova o bloco `databases` do `render.yaml`.
+
+### 3. Verificação
+
+```bash
+curl -I https://gas-expresso-api.onrender.com/api/v1
+curl -I https://gas-expresso-web.onrender.com
+```
+
+Teste login, envio de fotografia/comprovativo e confirme que a URL devolvida aponta para o domínio R2.
+
+### Checklist de variáveis
+
+| Serviço | Variável | Onde obter |
+| --- | --- | --- |
+| Render | `JWT_SECRET` | `openssl rand -base64 48` |
+| Render | `S3_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
+| Render | `S3_BUCKET` | nome do bucket R2 |
+| Render | `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` | token de API R2 |
+| Render | `S3_PUBLIC_BASE_URL` | domínio público do bucket |
+| Render | `DATABASE_URL` | automático (`gas-expresso-db`) |
+| Render | `CORS_ORIGIN` | automático (`gas-expresso-web.onrender.com`) |
+| Render | `VITE_API_BASE_URL` / `VITE_REALTIME_URL` | automático no static site |
+
+---
+
 ## Uploads
 
-O backend guarda ficheiros em `MEDIA_STORAGE_PATH` (por omissão `/app/uploads` no contentor).
+O backend suporta dois drivers de armazenamento (`MEDIA_STORAGE_DRIVER`):
 
-- Em Docker: volume `uploads` já configurado.
-- Em PaaS: monte um volume persistente.
-- Em múltiplas instâncias: use S3/Cloudflare R2 (requer adaptação do `MediaService`).
+| Driver | Quando usar | Variáveis |
+| --- | --- | --- |
+| `local` | VPS/Docker com volume persistente | `MEDIA_STORAGE_PATH`, `MEDIA_PUBLIC_BASE_URL` |
+| `s3` | Render/Fly/Cloud Run (disco efémero) e múltiplas instâncias | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_BASE_URL` |
 
-Sem isto, comprovativos e fotografias desaparecem em cada deploy.
+Se `MEDIA_STORAGE_DRIVER` estiver vazio, o S3 é ativado automaticamente quando as credenciais estiverem preenchidas; caso contrário usa disco local.
+
+- Em Docker Compose: volume `uploads` já configurado (driver `local`).
+- Em PaaS: **use `s3`**; disco local é apagado em cada deploy.
+- Compatível com Cloudflare R2, Supabase Storage, AWS S3, MinIO (defina `S3_FORCE_PATH_STYLE=true` para R2/MinIO).
+
+Sem storage externo em PaaS, comprovativos e fotografias desaparecem em cada deploy.
 
 ---
 

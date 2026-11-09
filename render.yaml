@@ -1,0 +1,114 @@
+# Render Blueprint — Gás Expresso (frontend + backend + base de dados no Render)
+# Deploy: Render Dashboard > New > Blueprint > selecione este repositório.
+#
+# Serviços criados:
+#   - gas-expresso-api  (backend NestJS, Docker, plano free)
+#   - gas-expresso-web  (frontend React/Vite, static site, grátis)
+#   - gas-expresso-db   (PostgreSQL, plano free — expira após 90 dias)
+#
+# Uploads: o disco do Render free é efémero, por isso os ficheiros vão para
+# Cloudflare R2 (gratuito). Sem as variáveis S3_* as fotos/comprovativos
+# desaparecem em cada deploy.
+#
+# Variáveis marcadas "sync: false" devem ser preenchidas no dashboard do Render.
+
+services:
+  - type: web
+    name: gas-expresso-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: gas-expresso/backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5048
+      - key: RUN_MIGRATIONS
+        value: "true"
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: DATABASE_URL
+        fromDatabase:
+          name: gas-expresso-db
+          property: connectionString
+      - key: CORS_ORIGIN
+        value: https://gas-expresso-web.onrender.com
+      - key: PLATFORM_COMMISSION_RATE
+        value: "0.08"
+      - key: DISPATCH_INITIAL_RADIUS_KM
+        value: "3"
+      - key: DISPATCH_RADIUS_KM
+        value: "15"
+      - key: DISPATCH_OFFER_TTL_SECONDS
+        value: "30"
+      - key: MINIMUM_DRIVER_OPERATING_BALANCE
+        value: "10000"
+      - key: MEDIA_STORAGE_DRIVER
+        value: s3
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_PUBLIC_BASE_URL
+        sync: false
+      - key: S3_FORCE_PATH_STYLE
+        value: "true"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_STARTTLS
+        value: "false"
+      - key: SMTP_EHLO
+        value: gas-expresso
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: BILLING_BANK
+        sync: false
+      - key: BILLING_IBAN
+        sync: false
+      - key: BILLING_ACCOUNT_NAME
+        sync: false
+
+  - type: web
+    name: gas-expresso-web
+    runtime: static
+    rootDir: gas-expresso/frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://gas-expresso-api.onrender.com/api/v1
+      - key: VITE_REALTIME_URL
+        value: https://gas-expresso-api.onrender.com
+
+databases:
+  - name: gas-expresso-db
+    plan: free
+    region: frankfurt
+    databaseName: gas_expresso
+    user: gas_expresso
