@@ -1,3 +1,5 @@
+*.rar
+gas-expresso.rar
 node_modules/
 gas-expresso/backend/node_modules/
 gas-expresso/frontend/node_modules/
