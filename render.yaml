@@ -1,16 +1,20 @@
-# Render Blueprint — Gás Expresso (frontend + backend + base de dados no Render)
-# Deploy: Render Dashboard > New > Blueprint > selecione este repositório.
+# Render Blueprint - Gas Expresso (frontend + backend + base de dados)
+# Deploy: Render Dashboard > New > Blueprint > selecione este repositorio.
 #
-# Serviços criados:
-#   - gas-expresso-api  (backend NestJS, Docker, plano free)
-#   - gas-expresso-web  (frontend React/Vite, static site, grátis)
-#   - gas-expresso-db   (PostgreSQL, plano free — expira após 90 dias)
+# Arquitetura: UM unico web service (Docker) que compila o frontend (React/Vite)
+# e o backend (NestJS). O NestJS serve a API em /api/v1 e o frontend compilado
+# no mesmo dominio (sem CORS, uma unica URL). O comando na raiz do repositorio
+# `npm run dev` inicia os dois servicos em desenvolvimento.
 #
-# Uploads: o disco do Render free é efémero, por isso os ficheiros vão para
-# Cloudflare R2 (gratuito). Sem as variáveis S3_* as fotos/comprovativos
+# Servicos criados:
+#   - gas-expresso-api  (web service Docker, frontend + backend, plano free)
+#   - gas-expresso-db   (PostgreSQL, plano free - expira apos 90 dias)
+#
+# Uploads: o disco do Render free e efemero, por isso os ficheiros vao para
+# Cloudflare R2 (gratuito). Sem as variaveis S3_* as fotos/comprovativos
 # desaparecem em cada deploy.
 #
-# Variáveis marcadas "sync: false" devem ser preenchidas no dashboard do Render.
+# Variaveis marcadas "sync: false" devem ser preenchidas no dashboard do Render.
 
 services:
   - type: web
@@ -18,7 +22,7 @@ services:
     runtime: docker
     plan: free
     region: frankfurt
-    rootDir: gas-expresso/backend
+    rootDir: gas-expresso
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/v1
@@ -39,7 +43,7 @@ services:
           name: gas-expresso-db
           property: connectionString
       - key: CORS_ORIGIN
-        value: https://gas-expresso-web.onrender.com
+        value: https://gas-expresso-api.onrender.com
       - key: PLATFORM_COMMISSION_RATE
         value: "0.08"
       - key: DISPATCH_INITIAL_RADIUS_KM
@@ -88,23 +92,6 @@ services:
         sync: false
       - key: BILLING_ACCOUNT_NAME
         sync: false
-
-  - type: web
-    name: gas-expresso-web
-    runtime: static
-    rootDir: gas-expresso/frontend
-    buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
-    autoDeployTrigger: commit
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_BASE_URL
-        value: https://gas-expresso-api.onrender.com/api/v1
-      - key: VITE_REALTIME_URL
-        value: https://gas-expresso-api.onrender.com
 
 databases:
   - name: gas-expresso-db

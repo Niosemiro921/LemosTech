@@ -1,11 +1,26 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as express from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { PrismaService } from './infrastructure/database/prisma.service';
+
+function resolveFrontendDist(): string | null {
+  const candidates = [
+    process.env.FRONTEND_DIST_PATH?.trim(),
+    join(process.cwd(), 'frontend-dist'),
+    join(process.cwd(), '..', 'frontend', 'dist'),
+    join(process.cwd(), 'frontend', 'dist'),
+  ].filter((candidate): candidate is string => Boolean(candidate));
+
+  for (const candidate of candidates) {
+    if (existsSync(join(candidate, 'index.html'))) return candidate;
+  }
+  return null;
+}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -37,6 +52,19 @@ async function bootstrap() {
       },
     }),
   );
+
+  const frontendDist = resolveFrontendDist();
+  if (frontendDist) {
+    const indexFile = join(frontendDist, 'index.html');
+    const httpApp = app.getHttpAdapter().getInstance();
+    httpApp.use(express.static(frontendDist, { index: false, maxAge: '1h' }));
+    httpApp.get(/^\/(?!api\/|uploads\/).*/, (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      if (req.method !== 'GET') return next();
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexFile);
+    });
+    console.log(`[web] A servir frontend compilado de ${frontendDist}`);
+  }
 
   const configuredOrigins = (process.env.CORS_ORIGIN ?? '')
     .split(',')

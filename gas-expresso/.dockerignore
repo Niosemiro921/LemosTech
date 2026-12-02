@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+**/uploads
+**/*.log
+**/*.dump
+**/.git
+**/.gitignore
+**/coverage
+**/test
+**/*.spec.ts
+**/Dockerfile
+**/.dockerignore
+backend/prisma/migrations/**/*.map

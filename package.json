@@ -1,0 +1,17 @@
+{
+  "name": "lemos-tech-gas-expresso",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Gas Expresso - frontend (React/Vite) + backend (NestJS) com um unico comando",
+  "scripts": {
+    "install:all": "npm --prefix gas-expresso/backend install && npm --prefix gas-expresso/frontend install && npm install",
+    "dev": "concurrently -k -n API,WEB -c blue,green \"npm --prefix gas-expresso/backend run start:dev\" \"npm --prefix gas-expresso/frontend run dev\"",
+    "build": "npm --prefix gas-expresso/frontend run build && npm --prefix gas-expresso/backend run build",
+    "start": "npm --prefix gas-expresso/backend run start",
+    "lint": "npm --prefix gas-expresso/backend run lint",
+    "typecheck": "npm --prefix gas-expresso/frontend run typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

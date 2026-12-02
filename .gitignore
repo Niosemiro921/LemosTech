@@ -1,0 +1,9 @@
+node_modules/
+gas-expresso/backend/node_modules/
+gas-expresso/frontend/node_modules/
+gas-expresso/backend/dist/
+gas-expresso/frontend/dist/
+*.log
+.env
+.env.*
+!.env.example
