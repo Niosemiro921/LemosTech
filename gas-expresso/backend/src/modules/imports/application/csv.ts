@@ -55,8 +55,7 @@ export function parseCsv(input: string): ParsedCsv {
   let row: string[] = [];
   let field = '';
   let quoted = false;
-  let line = 1;
-  let rowStartLine = 1;
+
 
   const pushField = () => {
     row.push(field);
@@ -81,7 +80,6 @@ export function parseCsv(input: string): ParsedCsv {
           quoted = false;
         }
       } else {
-        if (char === '\n') line += 1;
         field += char;
       }
       continue;
@@ -99,8 +97,6 @@ export function parseCsv(input: string): ParsedCsv {
     if (char === '\r') continue;
     if (char === '\n') {
       pushRow();
-      line += 1;
-      rowStartLine = line;
       continue;
     }
     field += char;

@@ -17,4 +17,6 @@ export class QuoteOrderDto {
    * - REFILL (recarga): apenas gás, mantendo a botija no local.
    */
   @IsOptional() @IsIn(['REFILL_EXCHANGE', 'NEW_CYLINDER', 'REFILL']) bottleExchangeType?: string;
+  /** Veículo preferido pelo cliente para a entrega (informativo para o despacho). */
+  @IsOptional() @IsIn(['MOTORCYCLE', 'CAR', 'CUPAPATA']) requestedVehicleType?: string;
 }

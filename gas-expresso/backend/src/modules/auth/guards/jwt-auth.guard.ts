@@ -22,8 +22,19 @@ type AuthenticatedRequest = Request & {
   user?: JwtPayload;
 };
 
+interface CachedAccount {
+  role: string;
+  status: string;
+  expiresAt: number;
+}
+
+const ACCOUNT_CACHE_TTL_MS = 30_000;
+const ACCOUNT_CACHE_MAX_ENTRIES = 10_000;
+
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly accountCache = new Map<string, CachedAccount>();
+
   constructor(private readonly jwtService: JwtService, private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -61,16 +72,54 @@ export class JwtAuthGuard implements CanActivate {
       }
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: { role: true, status: true },
-    });
-    if (!user) throw new UnauthorizedException('Sessão inválida.');
-    if (user.status === 'SUSPENDED' || user.status === 'REJECTED') {
+    const account = await this.resolveAccount(payload.sub);
+    if (account.status === 'SUSPENDED' || account.status === 'REJECTED') {
       throw new UnauthorizedException('Conta suspensa ou rejeitada.');
     }
 
-    request.user = { ...payload, role: user.role, status: user.status };
+    request.user = { ...payload, role: account.role, status: account.status };
     return true;
+  }
+
+  private async resolveAccount(userId: string): Promise<Pick<CachedAccount, 'role' | 'status'>> {
+    const cached = this.accountCache.get(userId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached;
+    }
+    if (cached) {
+      this.accountCache.delete(userId);
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { role: true, status: true },
+    });
+    if (!user) throw new UnauthorizedException('Sessão inválida.');
+
+    const entry: CachedAccount = {
+      role: user.role,
+      status: user.status,
+      expiresAt: Date.now() + ACCOUNT_CACHE_TTL_MS,
+    };
+    this.accountCache.set(userId, entry);
+    this.evictAccountCache();
+    return entry;
+  }
+
+  private evictAccountCache() {
+    if (this.accountCache.size <= ACCOUNT_CACHE_MAX_ENTRIES) return;
+
+    const now = Date.now();
+    for (const [userId, entry] of this.accountCache) {
+      if (entry.expiresAt <= now) this.accountCache.delete(userId);
+    }
+    if (this.accountCache.size <= ACCOUNT_CACHE_MAX_ENTRIES) return;
+
+    const excess = this.accountCache.size - ACCOUNT_CACHE_MAX_ENTRIES;
+    let removed = 0;
+    for (const userId of this.accountCache.keys()) {
+      this.accountCache.delete(userId);
+      if (++removed >= excess) break;
+    }
   }
 }

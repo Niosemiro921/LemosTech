@@ -11,7 +11,7 @@ export const REQUESTED_VEHICLE_OPTIONS: Array<{ value: RequestedVehicleType; lab
 ];
 
 /**
- * Tipo de atendimento do pedido:
+ * Tipo de atendimento do pedido
  * - REFILL_EXCHANGE: troca a botija vazia pela cheia (paga só o gás).
  * - NEW_CYLINDER: compra de um cilindro novo + gás.
  * - REFILL: recarga da botija que já tem, sem troca.

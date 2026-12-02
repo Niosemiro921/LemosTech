@@ -61,14 +61,6 @@ export class AuthService {
 
     if (!user) throw new UnauthorizedException('Telefone ou palavra-passe inválidos.');
 
-    // Use the role from the login DTO if provided, otherwise use the user's actual role from DB
-    let role: Role;
-    if (dto.role) {
-      role = dto.role as Role;
-    } else {
-      role = user.role;
-    }
-
     const suspendedOrRejected = ['SUSPENDED', 'REJECTED'].includes(user.status as string);
     if (suspendedOrRejected) {
       throw new UnauthorizedException(`Conta ${user.status}.`);

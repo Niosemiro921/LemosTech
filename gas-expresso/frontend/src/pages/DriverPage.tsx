@@ -54,6 +54,7 @@ export default function DriverPage() {
   const [locationError, setLocationError] = useState('');
   const [livePoint, setLivePoint] = useState<{ lat: number; lng: number } | null>(null);
   const lastLocationSentAtRef = useRef(0);
+  const hasLocationRef = useRef(false);
 
   const now = new Date();
 
@@ -98,19 +99,35 @@ export default function DriverPage() {
   useEffect(() => { const timer = window.setInterval(() => { void fetchDriverWallet().then(setWallet).catch(() => undefined); }, WALLET_REFRESH_MS); return () => window.clearInterval(timer); }, []);
 
   useEffect(() => {
-    if (!profile?.isOnline) return;
+    if (!profile?.isOnline) {
+      hasLocationRef.current = false;
+      setLocationError('');
+      return;
+    }
+    if (profile.latitude != null && profile.longitude != null) hasLocationRef.current = true;
     if (!navigator.geolocation) {
       setLocationError('Este navegador não disponibiliza geolocalização. Fique offline e use um navegador com GPS/permissão de localização.');
       return;
     }
     setLocationError('');
     const watchId = navigator.geolocation.watchPosition(({ coords }) => {
+      hasLocationRef.current = true;
+      setLocationError('');
       setLivePoint({ lat: coords.latitude, lng: coords.longitude });
       const current = Date.now();
       if (current - lastLocationSentAtRef.current < LOCATION_THROTTLE_MS) return;
       lastLocationSentAtRef.current = current;
       void updateDriverLocation(coords.latitude, coords.longitude).catch(cause => setLocationError(extractMessage(cause, 'A localização não pôde ser sincronizada.')));
-    }, () => setLocationError('A localização foi recusada. Permita o acesso à localização do dispositivo para receber ofertas próximas.'), {
+    }, (geoError) => {
+      if (geoError.code === geoError.PERMISSION_DENIED) {
+        setLocationError('A localização foi recusada. Permita o acesso à localização do dispositivo para receber ofertas próximas.');
+        return;
+      }
+      if (hasLocationRef.current) return;
+      setLocationError(geoError.code === geoError.TIMEOUT
+        ? 'Não foi possível obter a localização a tempo. Verifique se o GPS está ativo.'
+        : 'Não foi possível obter a localização do dispositivo.');
+    }, {
       enableHighAccuracy: true,
       maximumAge: 15_000,
       timeout: 15_000,
@@ -167,7 +184,7 @@ export default function DriverPage() {
       <button className={`online-toggle ${profile?.isOnline ? 'online' : ''}`} onClick={() => void toggleOnline()} disabled={!profile || busy || profileLoading}><span className="status-dot" /> {profile?.isOnline ? 'Ficar offline' : profileLoading ? 'Carregando...' : 'Ficar online'}</button>
     </div>
     {error && <div className="form-error" role="alert">{error}</div>}
-    {locationError && <div className="location-warning" role="alert"><strong>Localização necessária</strong><span>{locationError}</span><Link to={`${base}/perfil`}>Ver permissões e perfil →</Link></div>}
+    {locationError && <div className="location-warning" role="alert"><strong>{ownPoint ? 'Aviso de localização' : 'Localização necessária'}</strong><span>{locationError}</span><Link to={`${base}/perfil`}>Ver permissões e perfil →</Link></div>}
 
     <section className="driver-earnings-strip" aria-label="Ganhos do período"><article><span>Hoje</span><strong>{formatAOA(todayNet)}</strong><small>líquido recebido pela API</small></article><article><span>Esta semana</span><strong>{formatAOA(weekNet)}</strong><small>líquido recebido pela API</small></article><article><span>Saldo operacional</span><strong>{wallet ? formatAOA(wallet.availableBalance) : '—'}</strong><small>{wallet ? `Prioridade ${wallet.priorityScore} · ${wallet.priorityBand}` : 'A aguardar saldo'}</small></article></section>
 

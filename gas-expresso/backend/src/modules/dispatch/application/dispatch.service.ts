@@ -23,6 +23,8 @@ interface CandidateDriver {
   ratingAverage: number;
   acceptanceRate: number;
   distanceKm: number;
+  distanceToCustomerKm: number;
+  searchRadiusKm: number;
   balance: number;
   reservedBalance: number;
   minimumOperatingBalance: number;
@@ -97,7 +99,7 @@ export class DispatchService {
     }
 
     const totalWeightKg = order.items.reduce((sum, item) => sum + item.weightKg * item.quantity, 0);
-    const candidates = await this.findCandidates(order.supplier.latitude!, order.supplier.longitude!, totalWeightKg, order.customerId);
+    const candidates = await this.findCandidates(order.supplier.latitude!, order.supplier.longitude!, totalWeightKg, order.customerId, order.latitude, order.longitude);
     if (!candidates.length) {
       return {
         orderId: order.id,
@@ -112,17 +114,24 @@ export class DispatchService {
       data: { status: PrismaDriverOfferStatus.EXPIRED, respondedAt: new Date() },
     });
     const existing = await this.prisma.driverOffer.findMany({
-      where: { orderId: order.id, status: PrismaDriverOfferStatus.PENDING },
-      select: { driverId: true },
+      where: { orderId: order.id },
+      select: { driverId: true, status: true },
     });
-    const existingDriverIds = new Set(existing.map((offer) => offer.driverId));
-    const freshCandidates = candidates.filter((driver) => !existingDriverIds.has(driver.id)).slice(0, maxOffers);
+    // Só bloqueiam novos envios as ofertas ainda vivas (PENDING) e as recusadas.
+    // Ofertas EXPIRED devem poder ser reativadas, senão o pedido morre para sempre
+    // por causa da chave única (orderId, driverId).
+    const excludedDriverIds = new Set(
+      existing
+        .filter((offer) => offer.status === PrismaDriverOfferStatus.PENDING || offer.status === PrismaDriverOfferStatus.REJECTED)
+        .map((offer) => offer.driverId),
+    );
+    const freshCandidates = candidates.filter((driver) => !excludedDriverIds.has(driver.id)).slice(0, maxOffers);
     if (!freshCandidates.length) {
       return {
         orderId: order.id,
         status: OrderStatus.DRIVER_SEARCHING,
         offersCreated: 0,
-        message: 'Já existem ofertas pendentes para este pedido.',
+        message: 'Não existem novos entregadores elegíveis para este pedido.',
       } as const;
     }
 
@@ -140,7 +149,7 @@ export class DispatchService {
               { lat: driver.latitude, lng: driver.longitude },
             );
             pickupDistanceKm = route.distance / 1000;
-            estimatedPickupMinutes = Math.ceil(route.duration / 60);
+            estimatedPickupMinutes = Math.max(3, Math.ceil(route.duration / 60));
           }
         } catch {
           // Fallback gracioso para a estimativa haversine
@@ -150,8 +159,16 @@ export class DispatchService {
           await tx.$executeRaw`SAVEPOINT sp_offer`;
           const safePickupKm = Number.isFinite(pickupDistanceKm) ? Number(pickupDistanceKm.toFixed(2)) : Number(driver.distanceKm.toFixed(2));
           const safeMinutes = Number.isFinite(estimatedPickupMinutes) ? estimatedPickupMinutes : Math.max(3, Math.ceil(driver.distanceKm * 2.5));
-          const offer = await tx.driverOffer.create({
-            data: {
+          const offer = await tx.driverOffer.upsert({
+            where: { orderId_driverId: { orderId: order.id, driverId: driver.id } },
+            update: {
+              status: PrismaDriverOfferStatus.PENDING,
+              distanceToPickupKm: safePickupKm,
+              estimatedPickupMinutes: safeMinutes,
+              expiresAt,
+              respondedAt: null,
+            },
+            create: {
               orderId: order.id,
               driverId: driver.id,
               distanceToPickupKm: safePickupKm,
@@ -194,16 +211,15 @@ export class DispatchService {
     const driver = await this.getDriver(userId);
     await this.expireOffers(driver.id);
 
-    // Se o entregador estiver online, sincronizar pedidos disponíveis na rede
+    // Reativar apenas ofertas que o despacho já atribuiu a este entregador.
+    // Criar ofertas aqui ignoraria o raio progressivo definido no despacho.
     if (driver.isOnline) {
       const openOrders = await this.prisma.order.findMany({
         where: {
           status: { in: [OrderStatus.DRIVER_SEARCHING, OrderStatus.READY_FOR_PICKUP] },
           delivery: { is: null },
         },
-        include: {
-          supplier: { select: { id: true, tradeName: true, latitude: true, longitude: true } },
-        },
+        select: { id: true },
         take: 30,
       });
 
@@ -215,42 +231,16 @@ export class DispatchService {
           where: { orderId_driverId: { orderId: order.id, driverId: driver.id } },
         });
 
-        if (!existingOffer) {
-          let distanceKm = 3.0;
-          let durationMinutes = 10;
-          if (
-            order.supplier?.latitude != null &&
-            order.supplier?.longitude != null &&
-            driver.latitude != null &&
-            driver.longitude != null
-          ) {
-            distanceKm = this.haversine(
-              driver.latitude,
-              driver.longitude,
-              order.supplier.latitude,
-              order.supplier.longitude,
-            );
-            durationMinutes = Math.max(3, Math.ceil(distanceKm * 2.5));
-          }
-
-          try {
-            await this.prisma.driverOffer.create({
-              data: {
-                orderId: order.id,
-                driverId: driver.id,
-                distanceToPickupKm: Number(distanceKm.toFixed(2)),
-                estimatedPickupMinutes: durationMinutes,
-                expiresAt,
-                status: PrismaDriverOfferStatus.PENDING,
-              },
-            });
-          } catch {
-            // Ignorar conflitos concorrentes
-          }
-        } else if (existingOffer.status === PrismaDriverOfferStatus.PENDING && existingOffer.expiresAt <= now) {
+        if (
+          existingOffer &&
+          (existingOffer.status === PrismaDriverOfferStatus.EXPIRED ||
+            (existingOffer.status === PrismaDriverOfferStatus.PENDING && existingOffer.expiresAt <= now))
+        ) {
+          // Reativa a oferta expirada; sem isto o entregador nunca mais vê o pedido,
+          // pois a chave única impede criar uma nova oferta para o mesmo par.
           await this.prisma.driverOffer.update({
             where: { id: existingOffer.id },
-            data: { expiresAt },
+            data: { status: PrismaDriverOfferStatus.PENDING, expiresAt, respondedAt: null },
           });
         }
       }
@@ -313,6 +303,8 @@ export class DispatchService {
             order.supplier.longitude,
             order.items.reduce((total, item) => total + item.weightKg * item.quantity, 0),
             order.customerId,
+            order.latitude,
+            order.longitude,
           )
         : [];
       const recommended = candidates[0];
@@ -341,6 +333,8 @@ export class DispatchService {
               availableBalance: recommended.balance - recommended.reservedBalance,
               continuity: recommended.continuity,
               distanceKm: Number(recommended.distanceKm.toFixed(2)),
+              distanceToCustomerKm: Number(recommended.distanceToCustomerKm.toFixed(2)),
+              searchRadiusKm: recommended.searchRadiusKm,
             }
           : null,
       };
@@ -541,7 +535,17 @@ export class DispatchService {
     return driver;
   }
 
-  private async findCandidates(latitude: number, longitude: number, totalWeightKg: number, customerId?: string): Promise<CandidateDriver[]> {
+  private async findCandidates(
+    pickupLatitude: number,
+    pickupLongitude: number,
+    totalWeightKg: number,
+    customerId?: string,
+    customerLatitude?: number,
+    customerLongitude?: number,
+  ): Promise<CandidateDriver[]> {
+    const centerLatitude = customerLatitude ?? pickupLatitude;
+    const centerLongitude = customerLongitude ?? pickupLongitude;
+    const maxRadiusKm = this.dispatchRadiusKm();
     const minimumBalance = this.minimumOperatingBalance();
     const drivers = await this.prisma.driverProfile.findMany({
       where: {
@@ -557,21 +561,78 @@ export class DispatchService {
       const rows = await this.prisma.delivery.findMany({ where: { driverId: { in: drivers.map((d) => d.id) }, status: PrismaDeliveryStatus.DELIVERED, order: { customerId } }, orderBy: { deliveredAt: 'desc' }, select: { driverId: true, deliveredAt: true, createdAt: true } });
       for (const row of rows) if (!lastByDriver.has(row.driverId)) lastByDriver.set(row.driverId, row.deliveredAt ?? row.createdAt);
     }
-    return drivers.map((driver) => {
-      const driverLat = driver.latitude ?? latitude;
-      const driverLng = driver.longitude ?? longitude;
-      const distanceKm = driver.latitude != null && driver.longitude != null
-        ? this.haversine(latitude, longitude, driver.latitude, driver.longitude)
+
+    const enriched = drivers.map((driver) => {
+      const hasCoordinates = driver.latitude != null && driver.longitude != null;
+      // Sem coordenadas conhecidas, o entregador só entra quando o raio chega ao máximo.
+      const distanceToCustomerKm = hasCoordinates
+        ? this.haversine(centerLatitude, centerLongitude, driver.latitude!, driver.longitude!)
+        : maxRadiusKm;
+      const distanceToPickupKm = hasCoordinates
+        ? this.haversine(pickupLatitude, pickupLongitude, driver.latitude!, driver.longitude!)
         : 2.0;
       const balance = driver.wallet?.balance ?? 0;
       const reservedBalance = driver.wallet?.reservedBalance ?? 0;
       const available = balance - reservedBalance;
       const continuity = lastByDriver.has(driver.id);
-      const priorityScore = this.priorityScore(available, distanceKm, driver.acceptanceRate, driver.ratingAverage, continuity);
+      const priorityScore = this.priorityScore(available, distanceToCustomerKm, driver.acceptanceRate, driver.ratingAverage, continuity);
       return {
-        id: driver.id, userId: driver.userId, fullName: driver.fullName, vehicleType: driver.vehicleType, vehicleCapacityKg: driver.vehicleCapacityKg, latitude: driverLat, longitude: driverLng, ratingAverage: driver.ratingAverage, acceptanceRate: driver.acceptanceRate, distanceKm, balance, reservedBalance, minimumOperatingBalance: driver.wallet?.minimumOperatingBalance ?? minimumBalance, priorityScore, priorityBand: this.priorityBand(available), continuity,
+        id: driver.id,
+        userId: driver.userId,
+        fullName: driver.fullName,
+        vehicleType: driver.vehicleType,
+        vehicleCapacityKg: driver.vehicleCapacityKg,
+        latitude: driver.latitude ?? pickupLatitude,
+        longitude: driver.longitude ?? pickupLongitude,
+        ratingAverage: driver.ratingAverage,
+        acceptanceRate: driver.acceptanceRate,
+        distanceKm: distanceToPickupKm,
+        distanceToCustomerKm,
+        searchRadiusKm: maxRadiusKm,
+        balance,
+        reservedBalance,
+        minimumOperatingBalance: driver.wallet?.minimumOperatingBalance ?? minimumBalance,
+        priorityScore,
+        priorityBand: this.priorityBand(available),
+        continuity,
       };
-    }).sort((a, b) => b.priorityScore - a.priorityScore || a.distanceKm - b.distanceKm);
+    });
+
+    // Raio progressivo: começa perto do cliente e duplica até encontrar entregadores.
+    const radii = this.searchRadii();
+    let selectedRadius = radii[radii.length - 1];
+    let withinRadius: typeof enriched = [];
+    for (const radius of radii) {
+      const candidates = enriched.filter((driver) => driver.distanceToCustomerKm <= radius);
+      if (candidates.length) {
+        withinRadius = candidates;
+        selectedRadius = radius;
+        break;
+      }
+    }
+    if (!withinRadius.length) return [];
+
+    return withinRadius
+      .map((driver) => ({ ...driver, searchRadiusKm: selectedRadius }))
+      .sort((a, b) => b.priorityScore - a.priorityScore || a.distanceToCustomerKm - b.distanceToCustomerKm);
+  }
+
+  private searchRadii(): number[] {
+    const maxRadiusKm = this.dispatchRadiusKm();
+    const initialRadiusKm = Math.min(this.initialDispatchRadiusKm(), maxRadiusKm);
+    const radii: number[] = [];
+    let radius = initialRadiusKm;
+    while (radius < maxRadiusKm) {
+      radii.push(Number(radius.toFixed(2)));
+      radius *= 2;
+    }
+    radii.push(maxRadiusKm);
+    return radii;
+  }
+
+  private initialDispatchRadiusKm() {
+    const value = Number(process.env.DISPATCH_INITIAL_RADIUS_KM ?? '3');
+    return Number.isFinite(value) && value > 0 ? value : 3;
   }
 
   private priorityScore(balance: number, distanceKm: number, acceptanceRate: number, rating: number, continuity: boolean) {

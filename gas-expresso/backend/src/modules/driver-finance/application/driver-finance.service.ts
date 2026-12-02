@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountStatus, DeliveryStatus, Prisma, UserRole, WalletTopUpStatus, WalletWithdrawalStatus } from '@prisma/client';
+import { AccountStatus, DeliveryStatus, UserRole, WalletTopUpStatus, WalletWithdrawalStatus } from '@prisma/client';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { RealtimeService } from '../../realtime/realtime.service';
 

@@ -7,7 +7,7 @@ export class MapsService {
    * In a real implementation this would call an external geocoding API
    * and return latitude/longitude.
    */
-  async geocodeAddress(address: string): Promise<{ lat: number; lng: number }> {
+  async geocodeAddress(_address: string): Promise<{ lat: number; lng: number }> {
     // TODO: integrate with Google Maps / Here / Mapbox etc.
     return { lat: 0, lng: 0 };
   }
@@ -17,8 +17,8 @@ export class MapsService {
    * Returns distance in meters and estimated duration in seconds.
    */
   async calculateRoute(
-    start: { lat: number; lng: number },
-    end: { lat: number; lng: number },
+    _start: { lat: number; lng: number },
+    _end: { lat: number; lng: number },
   ): Promise<{ distance: number; duration: number }> {
     // TODO: replace with real routing API call
     const distance = 0; // meters

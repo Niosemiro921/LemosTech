@@ -36,7 +36,7 @@ export class DriverService extends DriverRepositoryPort {
   }
 
   // --- Métodos para endpoints de ofertas ---
-  async getMyOffers(userId: string, query?: any) {
+  async getMyOffers(userId: string, _query?: any) {
     const driver = await this.getByUserId(userId);
     // Em uma implementação completa, busca ofertas de entrega pendentes
     return { offers: [], driverId: driver.id };

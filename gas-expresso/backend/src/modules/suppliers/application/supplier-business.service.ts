@@ -28,9 +28,6 @@ export class SupplierBusinessService {
 
     const deliveredStatuses = ['DELIVERED', 'COMPLETED'];
     const deliveredOrders = orders.filter((o) => deliveredStatuses.includes(o.status));
-    const activeOrders = orders.filter((o) => !['CANCELLED', 'FAILED'].includes(o.status));
-
-    const sum = (rows: Array<{ subtotal?: number | null; total?: number | null }>) => rows.reduce((s, o) => s + (o.subtotal ?? 0), 0);
 
     const salesTotal = deliveredOrders.reduce((s, o) => s + (o.subtotal ?? 0), 0);
     const salesToday = deliveredOrders.filter((o) => (o.createdAt ?? new Date(0)) >= startOfDay).reduce((s, o) => s + (o.subtotal ?? 0), 0);
@@ -46,7 +43,6 @@ export class SupplierBusinessService {
 
     const paidInvoices = await this.prisma.supplierInvoice.findMany({ where: { supplierId: supplier.id, status: 'PAID', type: 'SALE' }, select: { amount: true, paidAt: true, issueDate: true } });
     const revenueReceived = paidInvoices.reduce((s, i) => s + i.amount, 0);
-    const amountsToReceive = paidInvoices.length;
 
     const openInvoices = await this.prisma.supplierInvoice.findMany({ where: { supplierId: supplier.id, status: 'PENDING', type: 'SALE' }, select: { amount: true, issueDate: true, dueDate: true } });
 
@@ -60,10 +56,8 @@ export class SupplierBusinessService {
     const outOfStockProducts = inventory.filter((i) => i.availableQty <= 0).length;
 
     const lowStock = lowStockProducts;
-    const sales = salesTotal;
     const inventoryUnits = inventory.reduce((s, i) => s + i.availableQty + i.reservedQty, 0);
 
-    const lowStockList = inventory.filter((i) => i.availableQty <= i.reorderLevel).slice(0, 20);
     const deliveryIds = await this.prisma.delivery.findMany({ where: { order: { supplierId: supplier.id } }, select: { id: true, status: true, createdAt: true, deliveredAt: true } });
     const delayedDeliveries = deliveryIds.filter((d) => ['ASSIGNED', 'TO_PICKUP', 'AT_PICKUP', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVED'].includes(d.status) && d.deliveredAt && d.deliveredAt.getTime() < Date.now() - 48 * 3600000).length;
 
