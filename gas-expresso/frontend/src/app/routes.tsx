@@ -74,9 +74,9 @@ export function AppRoutes() {
   return <Routes>
     <Route path="/login" element={<LoginPage />} />
     <Route path="/entrar" element={<LoginPage />} />
+    <Route path="/acesso" element={<AccessPage />} />
     <Route element={<Layout />}>
       <Route path="/" element={<HomePage />} />
-      <Route path="/acesso" element={<AccessPage />} />
       <Route path="/seguranca-gpl" element={<SafetyPage />} />
       <Route path="/registar" element={<Navigate to="/registar/customer" replace />} />
       <Route path="/registar/:role" element={<RegisterPage />} />

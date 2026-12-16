@@ -17,7 +17,7 @@ const roleRegisterSlug: Record<AccountRole, string | null> = {
 };
 
 function safeDestination(value: string | null | undefined): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
   if (value.startsWith('/login') || value.startsWith('/entrar')) return null;
   return value;
 }
@@ -86,7 +86,7 @@ export default function LoginPage() {
           </ul>
         </div>
 
-        <p className="login-aside-foot">Gás Expresso · Angola</p>
+        <p className="login-aside-foot">© 2026 Gás Expresso · Todos os direitos reservados</p>
       </aside>
 
       <main className="login-main">
