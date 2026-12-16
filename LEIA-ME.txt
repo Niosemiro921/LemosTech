@@ -1,0 +1,25 @@
+GÁS EXPRESSO - FICHEIROS DE SEO
+
+1. Substitua o index.html na RAIZ do projeto pelo ficheiro deste pacote.
+   (Mantém o <script type="module" src="/src/main.tsx">; só muda a cabeça da página.)
+2. Copie robots.txt, sitemap.xml e og-image.png para a pasta "public/" do projeto.
+   Em Vite, tudo o que está em public/ fica na raiz do site depois do build.
+3. Copie src/NoIndex.tsx para o projeto e use <NoIndex /> nas páginas PRIVADAS:
+   login, registo (cliente, entregador, empresa), carteira, painel do entregador, empresa e admin.
+   Não use na página inicial.
+4. Faça o deploy no Render e confirme no navegador:
+   - /robots.txt  -> mostra o texto do robots
+   - /sitemap.xml -> mostra o XML
+   - /og-image.png -> mostra a imagem
+   Se algum destes mostrar a página do site, o servidor está a devolver o index.html para tudo:
+   é preciso servir esses ficheiros antes da regra "qualquer rota -> index.html".
+5. Google Search Console: adicione o site, peça indexação da página inicial e envie o sitemap.
+
+NOTAS
+- Os endereços usam o domínio atual (onrender.com). Se mudar para domínio próprio, troque-o em
+  index.html (canonical, og:url, og:image, JSON-LD), robots.txt e sitemap.xml.
+- O robots.txt bloqueia /api/. Se a vossa API usar outro prefixo, ajuste essa linha.
+- Para a página "Áreas" aparecer no Google, adicione a rota dela ao sitemap.xml (<url><loc>...</loc></url>)
+  e dê-lhe um título e descrição próprios.
+- O viewport mantém "user-scalable=no", como estava. Isto impede o zoom e prejudica a acessibilidade.
+  Se quiser, retire "maximum-scale=1.0,user-scalable=no".
