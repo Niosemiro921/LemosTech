@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 function ArrowIcon() {
@@ -148,10 +149,10 @@ const products = [
 ];
 
 const roles = [
-  { title: 'Cliente', tag: 'Para pedir gás', text: 'Peça a sua botija, veja o preço antes de confirmar e acompanhe a entrega até à sua porta.', href: '/entrar?role=CUSTOMER', tone: 'orange', icon: <FlameIcon /> },
-  { title: 'Entregador', tag: 'Para fazer entregas', text: 'Receba pedidos reais da operação, cumpra rotas e acompanhe os seus ganhos e documentos.', href: '/entrar?role=DRIVER', tone: 'slate', icon: <RouteIcon /> },
-  { title: 'Empresa', tag: 'Para gerir a operação', text: 'Controle stock, pedidos, faturação e equipas num ambiente feito para a sua empresa.', href: '/entrar?role=SUPPLIER', tone: 'sand', icon: <BuildingIcon /> },
-  { title: 'Administração', tag: 'Para validar e coordenar', text: 'Aprove pedidos de conta, acompanhe a operação e audite cada decisão da plataforma.', href: '/entrar?role=ADMIN', tone: 'ink', icon: <ShieldIcon /> },
+  { title: 'Cliente', tag: 'Para pedir gás', text: 'Peça a sua botija, veja o preço antes de confirmar e acompanhe a entrega até à sua porta.', href: '/acesso#cliente', tone: 'orange', icon: <FlameIcon /> },
+  { title: 'Entregador', tag: 'Para fazer entregas', text: 'Receba pedidos reais da operação, cumpra rotas e acompanhe os seus ganhos e documentos.', href: '/acesso#entregador', tone: 'slate', icon: <RouteIcon /> },
+  { title: 'Empresa', tag: 'Para gerir a operação', text: 'Controle stock, pedidos, faturação e equipas num ambiente feito para a sua empresa.', href: '/acesso#empresa', tone: 'sand', icon: <BuildingIcon /> },
+  { title: 'Administração', tag: 'Para validar e coordenar', text: 'Aprove pedidos de conta, acompanhe a operação e audite cada decisão da plataforma.', href: '/acesso#admin', tone: 'ink', icon: <ShieldIcon /> },
 ];
 
 const commitments = [
@@ -184,7 +185,156 @@ const faqs = [
   },
 ];
 
+const showcaseRoles = [
+  {
+    key: 'cliente',
+    label: 'Cliente',
+    icon: <FlameIcon />,
+    tag: 'Área do cliente',
+    title: 'Pedir gás sem dúvidas.',
+    text: 'Do catálogo ao acompanhamento, o cliente vê sempre o preço, o estado e os seus dados num ambiente simples.',
+    points: ['Escolha a botija e veja o preço calculado pelo servidor.', 'Guarde endereços e consulte o histórico de pedidos.', 'Acompanhe o estado do pedido durante a entrega.'],
+  },
+  {
+    key: 'entregador',
+    label: 'Entregador',
+    icon: <RouteIcon />,
+    tag: 'Área do entregador',
+    title: 'Entregas organizadas, ganhos claros.',
+    text: 'Depois de aprovado, o entregador recebe ofertas reais da operação e acompanha cada entrega num só painel.',
+    points: ['Receba ofertas de pedidos reais da operação.', 'Atualize o estado da entrega e consulte a rota.', 'Acompanhe ganhos, documentos e incidentes.'],
+  },
+  {
+    key: 'empresa',
+    label: 'Empresa',
+    icon: <BuildingIcon />,
+    tag: 'Área da empresa',
+    title: 'A operação inteira num painel.',
+    text: 'Stock, pedidos, faturação e equipas ficam organizados para a empresa decidir com informação real.',
+    points: ['Controle stock, lotes e disponibilidade.', 'Acompanhe pedidos, entregas e faturação.', 'Gira colaboradores, filiais e horários.'],
+  },
+  {
+    key: 'admin',
+    label: 'Administração',
+    icon: <ShieldIcon />,
+    tag: 'Backoffice',
+    title: 'Aprovar, acompanhar, auditar.',
+    text: 'O administrador valida contas e coordena a operação com acesso ao histórico de cada decisão.',
+    points: ['Aceite ou recuse pedidos de entregadores e empresas.', 'Acompanhe pedidos, parceiros e dispatch.', 'Consulte o registo de auditoria da plataforma.'],
+  },
+];
+
+function MockPreview({ role }: { role: string }) {
+  if (role === 'entregador') {
+    return (
+      <div className="lp-mock">
+        <div className="lp-mock-bar"><span /><span /><span /><small>Pré-visualização ilustrativa</small></div>
+        <div className="lp-mock-body">
+          <div className="lp-mock-headline">
+            <div><small>Área do entregador</small><strong>Ofertas e rota</strong></div>
+            <span className="lp-mock-pill">Disponível</span>
+          </div>
+          <div className="lp-mock-list">
+            <div className="lp-mock-row">
+              <span className="lp-mock-row-icon"><RouteIcon /></span>
+              <div><strong>Ofertas de entrega</strong><small>Pedidos reais da operação</small></div>
+              <span className="lp-mock-action">Aceitar</span>
+            </div>
+            <div className="lp-mock-row">
+              <span className="lp-mock-row-icon dark"><PinIcon /></span>
+              <div><strong>Rota e estado</strong><small>Atualize cada etapa da entrega</small></div>
+            </div>
+          </div>
+          <div className="lp-mock-grid-2">
+            <div className="lp-mock-tile"><span>Ganhos</span><strong>Resumo da operação</strong></div>
+            <div className="lp-mock-tile"><span>Documentos</span><strong>Estado da conta</strong></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (role === 'empresa') {
+    return (
+      <div className="lp-mock">
+        <div className="lp-mock-bar"><span /><span /><span /><small>Pré-visualização ilustrativa</small></div>
+        <div className="lp-mock-body">
+          <div className="lp-mock-headline">
+            <div><small>Área da empresa</small><strong>Painel da operação</strong></div>
+            <span className="lp-mock-pill">Stock e pedidos</span>
+          </div>
+          <div className="lp-mock-kpis">
+            <div><span>Stock</span><b /><b /></div>
+            <div><span>Pedidos</span><b /><b /></div>
+            <div><span>Faturação</span><b /><b /></div>
+          </div>
+          <div className="lp-mock-stock">
+            <div className="lp-mock-stock-row"><span>Botija 6 kg</span><span className="lp-mock-stock-line"><i /></span></div>
+            <div className="lp-mock-stock-row"><span>Botija 12 kg</span><span className="lp-mock-stock-line"><i /></span></div>
+            <div className="lp-mock-stock-row"><span>Botija 45 kg</span><span className="lp-mock-stock-line"><i /></span></div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (role === 'admin') {
+    return (
+      <div className="lp-mock">
+        <div className="lp-mock-bar"><span /><span /><span /><small>Pré-visualização ilustrativa</small></div>
+        <div className="lp-mock-body">
+          <div className="lp-mock-headline">
+            <div><small>Backoffice</small><strong>Pedidos de conta</strong></div>
+            <span className="lp-mock-pill">Em análise</span>
+          </div>
+          <div className="lp-mock-list">
+            <div className="lp-mock-row">
+              <span className="lp-mock-row-icon"><ShieldIcon /></span>
+              <div><strong>Candidatura · Entregador</strong><small>Aguarda decisão administrativa</small></div>
+              <div className="lp-mock-row-actions"><span className="lp-mock-approve">Aprovar</span><span className="lp-mock-reject">Rejeitar</span></div>
+            </div>
+            <div className="lp-mock-row">
+              <span className="lp-mock-row-icon dark"><BuildingIcon /></span>
+              <div><strong>Candidatura · Empresa</strong><small>Aguarda decisão administrativa</small></div>
+              <div className="lp-mock-row-actions"><span className="lp-mock-approve">Aprovar</span><span className="lp-mock-reject">Rejeitar</span></div>
+            </div>
+          </div>
+          <div className="lp-mock-note">Cada decisão fica registada na auditoria da plataforma.</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lp-mock">
+      <div className="lp-mock-bar"><span /><span /><span /><small>Pré-visualização ilustrativa</small></div>
+      <div className="lp-mock-body">
+        <div className="lp-mock-headline">
+          <div><small>Área do cliente</small><strong>Os meus pedidos</strong></div>
+          <span className="lp-mock-pill">Novo pedido</span>
+        </div>
+        <div className="lp-mock-order">
+          <div className="lp-mock-order-top">
+            <span className="lp-mock-bottle"><FlameIcon /></span>
+            <div><strong>Botija 12 kg</strong><small>Entrega ao endereço definido</small></div>
+            <span className="lp-mock-status">Em rota</span>
+          </div>
+          <div className="lp-mock-progress"><span className="done" /><span className="done" /><span className="active" /><span /></div>
+          <div className="lp-mock-progress-labels"><small>Confirmado</small><small>Preparação</small><small>A caminho</small><small>Entregue</small></div>
+        </div>
+        <div className="lp-mock-grid-2">
+          <div className="lp-mock-tile"><span>Preço</span><strong>Antes de confirmar</strong></div>
+          <div className="lp-mock-tile"><span>Acompanhamento</span><strong>Estado do pedido</strong></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage() {
+  const [activeRole, setActiveRole] = useState(showcaseRoles[0].key);
+  const selectedRole = showcaseRoles.find((role) => role.key === activeRole) ?? showcaseRoles[0];
+
   return (
     <div className="landing-page">
       <section className="lp-hero">
@@ -307,9 +457,57 @@ export default function HomePage() {
                 <span className="lp-role-tag">{role.tag}</span>
                 <h3>{role.title}</h3>
                 <p>{role.text}</p>
-                <Link to={role.href} className="lp-role-link">Entrar na área <ArrowIcon /></Link>
+                <Link to={role.href} className="lp-role-link">Ver esta área <ArrowIcon /></Link>
               </article>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-showcase">
+        <div className="lp-wrap">
+          <header className="lp-section-head lp-center">
+            <span className="section-kicker light">Conheça por dentro</span>
+            <h2>Uma experiência pensada para cada perfil.</h2>
+            <p>Alterne entre as áreas e veja o tipo de ambiente que cada pessoa encontra ao entrar.</p>
+          </header>
+          <div className="lp-showcase-tabs" role="tablist" aria-label="Áreas da plataforma">
+            {showcaseRoles.map((role) => (
+              <button
+                key={role.key}
+                type="button"
+                role="tab"
+                id={`showcase-tab-${role.key}`}
+                aria-selected={activeRole === role.key}
+                aria-controls={`showcase-panel-${role.key}`}
+                className={`lp-showcase-tab${activeRole === role.key ? ' active' : ''}`}
+                onClick={() => setActiveRole(role.key)}
+              >
+                <span className="lp-showcase-tab-icon">{role.icon}</span>{role.label}
+              </button>
+            ))}
+          </div>
+          <div
+            className="lp-showcase-stage"
+            role="tabpanel"
+            id={`showcase-panel-${selectedRole.key}`}
+            aria-labelledby={`showcase-tab-${selectedRole.key}`}
+            key={selectedRole.key}
+          >
+            <div className="lp-showcase-copy">
+              <span className="lp-showcase-kicker">{selectedRole.tag}</span>
+              <h3>{selectedRole.title}</h3>
+              <p>{selectedRole.text}</p>
+              <ul>
+                {selectedRole.points.map((point) => (
+                  <li key={point}><span><CheckIcon size={11} /></span>{point}</li>
+                ))}
+              </ul>
+              <Link to={`/acesso#${selectedRole.key}`} className="lp-btn lp-btn-light">Ver esta área <ArrowIcon /></Link>
+            </div>
+            <div className="lp-showcase-preview">
+              <MockPreview role={selectedRole.key} />
+            </div>
           </div>
         </div>
       </section>
@@ -341,7 +539,67 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="lp-section">
+      <section className="lp-section lp-bento-section">
+        <div className="lp-wrap">
+          <header className="lp-section-head lp-center">
+            <span className="section-kicker">Arquitetura pensada</span>
+            <h2>Bonito por fora. Sólido por dentro.</h2>
+            <p>Um frontend claro, ligado a uma operação que valida cada passo antes de mostrar informação ao utilizador.</p>
+          </header>
+          <div className="lp-bento">
+            <article className="lp-bento-card lp-bento-main">
+              <span className="lp-bento-tag">Fonte única de verdade</span>
+              <h3>Tudo ligado ao mesmo servidor.</h3>
+              <p>O frontend não inventa preços, stock ou estados. Cada área mostra apenas o que a API confirma.</p>
+              <div className="lp-bento-flow" aria-hidden="true">
+                <span className="lp-bento-node">Cliente</span>
+                <span className="lp-bento-arrow">→</span>
+                <span className="lp-bento-node brand">API Gás Expresso</span>
+                <span className="lp-bento-arrow">→</span>
+                <div className="lp-bento-node-col"><span>Empresa</span><span>Entregador</span></div>
+              </div>
+            </article>
+
+            <article className="lp-bento-card lp-bento-orange">
+              <span className="lp-bento-icon"><ShieldIcon /></span>
+              <h3>Contas aprovadas</h3>
+              <p>Entregadores e empresas só operam depois da validação de um administrador.</p>
+              <div className="lp-bento-chips"><span>Pedido</span><span>Análise</span><span>Aprovado</span></div>
+            </article>
+
+            <article className="lp-bento-card">
+              <span className="lp-bento-icon"><PinIcon /></span>
+              <h3>Localização no mapa</h3>
+              <p>O endereço é definido com pesquisa, localização ou ajuste direto no mapa.</p>
+              <svg viewBox="0 0 240 96" className="lp-bento-map" aria-hidden="true">
+                <path d="M18 70c42 0 42-42 88-42s50 42 94 16" fill="none" stroke="#e4572e" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="2 7" className="lp-bento-map-line" />
+                <circle cx="18" cy="70" r="6" fill="#eaf7f0" stroke="#16845a" strokeWidth="2.5" />
+                <circle cx="106" cy="28" r="4.5" fill="#fff" stroke="#e4572e" strokeWidth="2.5" />
+                <path d="M200 12c-7.2 0-13 5.8-13 13 0 9.4 13 20 13 20s13-10.6 13-20c0-7.2-5.8-13-13-13Z" fill="#e4572e" />
+                <circle cx="200" cy="25" r="4.2" fill="#fff" />
+              </svg>
+            </article>
+
+            <article className="lp-bento-card">
+              <span className="lp-bento-icon warm"><BuildingIcon /></span>
+              <h3>Áreas separadas</h3>
+              <p>Cada perfil tem navegação e permissões próprias, sem ruído nem atalhos indevidos.</p>
+              <div className="lp-bento-avatars" aria-hidden="true"><span>Cliente</span><span>Entregador</span><span>Empresa</span><span>Admin</span></div>
+            </article>
+
+            <article className="lp-bento-card lp-bento-wide">
+              <span className="lp-bento-icon"><TagIcon /></span>
+              <h3>Preço explicado antes de confirmar.</h3>
+              <p>Produto, entrega e disponibilidade são calculados no servidor e apresentados antes de finalizar.</p>
+              <div className="lp-bento-formula" aria-hidden="true">
+                <span>Produto</span><b>+</b><span>Entrega</span><b>=</b><strong>Preço confirmado</strong>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="lp-section lp-section-alt">
         <div className="lp-wrap">
           <header className="lp-section-head lp-center">
             <span className="section-kicker">Como funciona</span>

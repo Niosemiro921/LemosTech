@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 
 type AreaTone = 'orange' | 'sand' | 'slate' | 'ink';
 
@@ -111,6 +112,19 @@ function AreaIcon({ name }: { name: AreaProfile['icon'] }) {
 }
 
 export default function AccessPage() {
+  const target = useLocation().hash.replace('#', '');
+
+  useEffect(() => {
+    if (!target) return;
+    const timer = window.setTimeout(() => {
+      const element = document.getElementById(target);
+      if (!element) return;
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    }, 90);
+    return () => window.clearTimeout(timer);
+  }, [target]);
+
   return (
     <div className="areas-screen">
       <aside className="areas-aside">
@@ -149,7 +163,7 @@ export default function AccessPage() {
 
           <section className="areas-grid" aria-label="Perfis da plataforma">
             {profiles.map((profile) => (
-              <article className={`area-card tone-${profile.tone}`} key={profile.key}>
+              <article id={profile.key} className={`area-card tone-${profile.tone}${target === profile.key ? ' is-target' : ''}`} key={profile.key}>
                 <div className="area-card-top">
                   <span className="area-card-icon"><AreaIcon name={profile.icon} /></span>
                   <span className="area-card-number">{profile.number}</span>
