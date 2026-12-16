@@ -25,7 +25,7 @@ services:
     rootDir: gas-expresso
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    healthCheckPath: /api/v1
+    healthCheckPath: /api/v1/health
     autoDeployTrigger: commit
     envVars:
       - key: NODE_ENV
@@ -43,7 +43,7 @@ services:
           name: gas-expresso-db
           property: connectionString
       - key: CORS_ORIGIN
-        value: https://gas-expresso-api.onrender.com
+        value: https://gas-expresso-api-si07.onrender.com
       - key: PLATFORM_COMMISSION_RATE
         value: "0.08"
       - key: DISPATCH_INITIAL_RADIUS_KM

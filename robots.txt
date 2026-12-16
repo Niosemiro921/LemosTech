@@ -1,5 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /api/
-
-Sitemap: https://gas-expresso-api-si07.onrender.com/sitemap.xml

@@ -1,0 +1,24 @@
+User-agent: *
+Allow: /
+
+# Área técnica e API
+Disallow: /api/
+Disallow: /uploads/
+
+# Áreas privadas da aplicação (não fazem sentido nos resultados de pesquisa)
+Disallow: /admin
+Disallow: /fornecedor
+Disallow: /empresa
+Disallow: /driver
+Disallow: /pedir
+Disallow: /confirmar
+Disallow: /pagamento
+Disallow: /rastrear
+Disallow: /perfil
+Disallow: /enderecos
+Disallow: /notificacoes
+Disallow: /suporte
+Disallow: /chat/
+Disallow: /estado-candidatura
+
+Sitemap: https://gas-expresso-api-si07.onrender.com/sitemap.xml

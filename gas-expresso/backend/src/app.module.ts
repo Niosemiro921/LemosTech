@@ -28,8 +28,10 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { WalletsModule } from './modules/wallets/wallets.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { ImportsModule } from './modules/imports/imports.module';
+import { HealthController } from './health.controller';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),

@@ -60,6 +60,8 @@ async function bootstrap() {
     httpApp.use(express.static(frontendDist, { index: false, maxAge: '1h' }));
     httpApp.get(/^\/(?!api\/|uploads\/).*/, (req: express.Request, res: express.Response, next: express.NextFunction) => {
       if (req.method !== 'GET') return next();
+      // Ficheiros inexistentes (ex.: /robots.txt ou /assets/x.js) devem dar 404, não o index.html.
+      if (/\.[a-z0-9]+$/i.test(req.path) && !req.path.toLowerCase().endsWith('.html')) return next();
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(indexFile);
     });
