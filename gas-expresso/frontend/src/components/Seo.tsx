@@ -47,7 +47,7 @@ function resolveMeta(pathname: string): SeoMeta {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   const publicPage = PUBLIC_PAGES[normalized];
   if (publicPage) return publicPage;
-  if (normalized === '/login') {
+  if (normalized === '/login' || normalized === '/entrar') {
     return {
       title: 'Entrar | Gás Expresso',
       description: 'Entre na sua conta do Gás Expresso para pedir gás, acompanhar entregas ou gerir a sua operação.',

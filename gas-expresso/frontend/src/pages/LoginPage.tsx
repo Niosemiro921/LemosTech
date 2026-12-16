@@ -6,14 +6,7 @@ const roleLabels: Record<AccountRole, string> = {
   CUSTOMER: 'Cliente',
   DRIVER: 'Entregador',
   SUPPLIER: 'Empresa',
-  ADMIN: 'Administrador',
-};
-
-const roleIcons: Record<AccountRole, string> = {
-  CUSTOMER: '👤',
-  DRIVER: '🚚',
-  SUPPLIER: '🏪',
-  ADMIN: '🔐',
+  ADMIN: 'Administração',
 };
 
 const roleRegisterSlug: Record<AccountRole, string | null> = {
@@ -22,6 +15,12 @@ const roleRegisterSlug: Record<AccountRole, string | null> = {
   SUPPLIER: 'empresa',
   ADMIN: null,
 };
+
+function safeDestination(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (value.startsWith('/login') || value.startsWith('/entrar')) return null;
+  return value;
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -39,7 +38,7 @@ export default function LoginPage() {
     event.preventDefault();
     setError('');
     if (phone.replace(/\D/g, '').length < 6 || password.length < 8) {
-      setError('Introduza um telefone válido e uma senha com pelo menos 8 caracteres.');
+      setError('Introduza um telefone válido e uma palavra-passe com pelo menos 8 caracteres.');
       return;
     }
     setSubmitting(true);
@@ -47,20 +46,123 @@ export default function LoginPage() {
       const session = await login({ phone, password, role });
       if (session.user.role !== role) {
         clearSession();
-        setError(`Esta conta pertence à área de ${roleLabels[session.user.role].toLowerCase()}.`);
+        setError(`Esta conta pertence à área de ${roleLabels[session.user.role].toLowerCase()}. Escolha o perfil correto.`);
         return;
       }
-      const requestedPath = (location.state as { from?: unknown } | null)?.from;
-      const destination = typeof requestedPath === 'string' && requestedPath.startsWith('/') ? requestedPath : rolePath(role);
+      const fromState = (location.state as { from?: unknown } | null)?.from;
+      const destination = safeDestination(fromState as string | undefined)
+        ?? safeDestination(searchParams.get('destino'))
+        ?? rolePath(role);
       navigate(session.user.status === 'ACTIVE' ? destination : '/estado-candidatura', { replace: true });
     } catch (cause) {
       setError(extractMessage(cause, 'Não foi possível iniciar sessão.'));
-    } finally { setSubmitting(false); }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  const publicRoles = (Object.keys(roleLabels) as AccountRole[]).filter(item => item !== 'ADMIN');
+  const publicRoles: AccountRole[] = ['CUSTOMER', 'DRIVER', 'SUPPLIER'];
   const visibleRoles = validRequested === 'ADMIN' ? (['ADMIN', ...publicRoles] as AccountRole[]) : publicRoles;
   const registerTarget = roleRegisterSlug[role];
 
-  return <div className="page auth-page"><div className="auth-shell"><section className="auth-intro"><span className="section-kicker">Acesso seguro</span><h1>Entre no Gás Expresso.</h1><p>O sistema mantém uma experiência própria para Cliente, Entregador, Empresa e Administração.</p><div className="auth-points"><span>✓ Cliente: pedidos e rastreio</span><span>✓ Entregador: operação, pedidos e ganhos</span><span>✓ Empresa: empresa parceira de entregas</span><span>✓ Admin: área restrita</span></div></section><form className="auth-card" onSubmit={handleSubmit}><div className="auth-card-head"><div><span className="section-kicker">Entrar</span><h2>Selecione o seu perfil</h2></div><span className="auth-badge">Sessão protegida</span></div><div className="role-switch" role="tablist" aria-label="Perfil">{visibleRoles.map(item => <button key={item} type="button" className={role===item?'role-option active':'role-option'} onClick={()=>setRole(item)}>{roleIcons[item]}<span>{roleLabels[item]}</span></button>)}</div><div className="form-grid"><div className="field"><label htmlFor="login-phone">Telefone</label><input id="login-phone" className="input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+244 9XX XXX XXX" autoComplete="tel" /></div><div className="field"><label htmlFor="login-password">Senha</label><input id="login-password" className="input" type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" /></div></div>{error&&<div className="form-error" role="alert">{error}</div>}<button className="primary-btn full" type="submit" disabled={submitting}>{submitting?'A entrar…':`Entrar como ${roleLabels[role]}`} {!submitting&&<span>→</span>}</button>{registerTarget && <div style={{marginTop:'1rem',textAlign:'center',fontSize:'0.9rem',color:'var(--muted)'}}><span>Não tem conta? </span><Link to={`/registar/${registerTarget}`} style={{color:'var(--brand)',fontWeight:600}}>Registar como {roleLabels[role].toLowerCase()} →</Link></div>}<p className="auth-footnote">O servidor determina o papel, estado da conta e permissões. Contas profissionais só operam quando elegíveis.</p><Link to="/acesso" className="back-link">← Voltar para escolher perfil</Link></form></div></div>;
+  return (
+    <div className="login-screen">
+      <aside className="login-aside">
+        <Link to="/" className="login-brand" aria-label="Gás Expresso — página inicial">
+          <span className="login-brand-mark">GE</span>
+          <span className="login-brand-copy">
+            <strong>GÁS EXPRESSO</strong>
+            <small>ENTREGA DE GÁS · ANGOLA</small>
+          </span>
+        </Link>
+
+        <div className="login-pitch">
+          <span className="login-eyebrow"><span className="live-dot" /> Operação de entrega de gás</span>
+          <h1>Gás quando precisa.<br /><span>Na sua porta.</span></h1>
+          <ul className="login-benefits">
+            <li><span>✓</span> Preço, stock e estado do pedido confirmados pelo servidor</li>
+            <li><span>✓</span> Acompanhe a entrega do pedido em tempo real</li>
+            <li><span>✓</span> Áreas próprias para clientes, entregadores e empresas</li>
+          </ul>
+        </div>
+
+        <p className="login-aside-foot">Gás Expresso · Angola</p>
+      </aside>
+
+      <main className="login-main">
+        <div className="login-card">
+          <header className="login-head">
+            <h2>Iniciar sessão</h2>
+            <p>Escolha o seu perfil e introduza as credenciais da sua conta.</p>
+          </header>
+
+          <div className="login-field">
+            <span className="login-label" id="login-role-label">Perfil</span>
+            <div className="login-role-tabs" role="group" aria-labelledby="login-role-label">
+              {visibleRoles.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  className={`login-role-tab${role === item ? ' active' : ''}`}
+                  aria-pressed={role === item}
+                  onClick={() => { setRole(item); setError(''); }}
+                >
+                  {roleLabels[item]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="login-field">
+              <label htmlFor="login-phone">Telefone</label>
+              <input
+                id="login-phone"
+                className="login-input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+244 9XX XXX XXX"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </div>
+
+            <div className="login-field">
+              <label htmlFor="login-password">Palavra-passe</label>
+              <input
+                id="login-password"
+                className="login-input"
+                type="password"
+                autoComplete="current-password"
+                placeholder="••••••••"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+
+            {error && <div className="login-error" role="alert">{error}</div>}
+
+            <button className="login-submit" type="submit" disabled={submitting}>
+              {submitting ? 'A entrar…' : 'Entrar'}
+            </button>
+          </form>
+
+          <div className="login-alt">
+            {registerTarget ? (
+              <p>
+                Não tem conta?{' '}
+                <Link to={`/registar/${registerTarget}`}>Criar conta como {roleLabels[role]}</Link>
+              </p>
+            ) : (
+              <p>O acesso de administração é restrito à equipa.</p>
+            )}
+            <p className="login-back"><Link to="/acesso">← Voltar a escolher perfil</Link></p>
+          </div>
+        </div>
+
+        <p className="login-main-foot">Gás Expresso · Angola</p>
+      </main>
+    </div>
+  );
 }

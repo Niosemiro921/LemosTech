@@ -56,8 +56,7 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const candidate = await this.users.findByPhone(dto.phone);
-    const user = candidate ?? (await this.users.findByPhone(dto.phone));
+    const user = await this.users.findByPhone(dto.phone);
 
     if (!user) throw new UnauthorizedException('Telefone ou palavra-passe inválidos.');
 
@@ -69,8 +68,8 @@ export class AuthService {
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!valid) throw new UnauthorizedException('Telefone ou palavra-passe inválidos.');
 
-    if (user.status === AccountStatus.SUSPENDED || user.status === AccountStatus.REJECTED) {
-      throw new UnauthorizedException(`Conta ${user.status.toLowerCase()}.`);
+    if (dto.role && user.role !== dto.role) {
+      throw new UnauthorizedException('Esta conta pertence a outra área. Escolha o perfil correto.');
     }
 
     const accessToken = await this.jwt.signAsync({ sub: user.id, jti: randomUUID(), role: user.role, status: user.status, phone: user.phone });
@@ -114,7 +113,7 @@ export class AuthService {
   }
 
   private async registerProfessional(dto: RegisterDriverDto) {
-    return this.registerUser(dto.phone, dto.email, dto.password, Role.DRIVER, AccountStatus.ACTIVE, async (userId) => {
+    return this.registerUser(dto.phone, dto.email, dto.password, Role.DRIVER, AccountStatus.PENDING_REVIEW, async (userId) => {
       const data = {
         userId,
         fullName: dto.fullName,

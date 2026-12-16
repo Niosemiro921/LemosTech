@@ -72,11 +72,12 @@ import OrderChatPage from '../pages/OrderChatPage';
 
 export function AppRoutes() {
   return <Routes>
+    <Route path="/login" element={<LoginPage />} />
+    <Route path="/entrar" element={<LoginPage />} />
     <Route element={<Layout />}>
       <Route path="/" element={<HomePage />} />
       <Route path="/acesso" element={<AccessPage />} />
       <Route path="/seguranca-gpl" element={<SafetyPage />} />
-      <Route path="/login" element={<LoginPage />} />
       <Route path="/registar" element={<Navigate to="/registar/customer" replace />} />
       <Route path="/registar/:role" element={<RegisterPage />} />
       <Route path="/cadastro" element={<Navigate to="/registar/customer" replace />} />

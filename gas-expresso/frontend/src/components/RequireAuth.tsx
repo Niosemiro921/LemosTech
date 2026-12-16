@@ -35,7 +35,7 @@ export function RequireAuth({ children, roles, allowPendingProfessional = false 
   const from = `${location.pathname}${location.search}${location.hash}`;
 
   if (!authenticated || !hasToken) {
-    return <Navigate to="/login" replace state={{ from }} />;
+    return <Navigate to={`/entrar?destino=${encodeURIComponent(from)}`} replace state={{ from }} />;
   }
   if (isFetching && !user) {
     return <div className="page auth-page"><div className="auth-card loading-panel" role="status">A validar sessão…</div></div>;
@@ -46,7 +46,7 @@ export function RequireAuth({ children, roles, allowPendingProfessional = false 
     const status = error instanceof ApiError ? error.status : undefined;
     if (status === 401 || status === 403) {
       clearSession();
-      return <Navigate to="/login" replace state={{ from }} />;
+      return <Navigate to={`/entrar?destino=${encodeURIComponent(from)}`} replace state={{ from }} />;
     }
     return (
       <div className="page auth-page">
@@ -63,7 +63,7 @@ export function RequireAuth({ children, roles, allowPendingProfessional = false 
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace state={{ from }} />;
+  if (!user) return <Navigate to={`/entrar?destino=${encodeURIComponent(from)}`} replace state={{ from }} />;
   if (roles && !roles.includes(user.role)) return <Navigate to={rolePath(user.role)} replace />;
   if (!allowPendingProfessional && (user.role === 'DRIVER' || user.role === 'SUPPLIER') && user.status !== 'ACTIVE') {
     return <Navigate to="/estado-candidatura" replace />;
@@ -75,6 +75,6 @@ export function useRequireAuthenticatedUser() {
   const navigate = useNavigate();
   const location = useLocation();
   useEffect(() => {
-    if (!isAuthenticated()) navigate('/login', { replace: true, state: { from: `${location.pathname}${location.search}${location.hash}` } });
+    if (!isAuthenticated()) navigate('/entrar', { replace: true, state: { from: `${location.pathname}${location.search}${location.hash}` } });
   }, [location.hash, location.pathname, location.search, navigate]);
 }
