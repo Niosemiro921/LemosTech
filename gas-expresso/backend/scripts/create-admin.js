@@ -1,45 +1,83 @@
-/* Cria (ou atualiza) uma conta de administrador.
- *
- * Uso:  node scripts/create-admin.js <telefone> <nome> <palavra-passe> [email]
- * Ex.:  node scripts/create-admin.js 921531066 Niosemiro "Niosemiro@2026"
- */
-const { PrismaClient, UserRole, AccountStatus } = require('@prisma/client');
+'use strict';
+
+const { AccountStatus, PrismaClient, UserRole } = require('@prisma/client');
 const bcrypt = require('bcrypt');
-
-const [phone, name, password, email] = process.argv.slice(2);
-
-if (!phone || !name || !password) {
-  console.error('Uso: node scripts/create-admin.js <telefone> <nome> <palavra-passe> [email]');
-  process.exit(1);
-}
-if (password.length < 10) {
-  console.error('A palavra-passe deve ter pelo menos 10 caracteres.');
-  process.exit(1);
-}
 
 const prisma = new PrismaClient();
 
 async function main() {
+  const phone = (process.env.ADMIN_PHONE || '').trim();
+  const password = process.env.ADMIN_PASSWORD || '';
+  const name = (process.env.ADMIN_NAME || 'Administração').trim();
+  const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase() || null;
+
+  if (!process.env.DATABASE_URL) {
+    throw new Error('DATABASE_URL não definido. Indique a ligação Neon antes de executar.');
+  }
+  if (!phone) throw new Error('ADMIN_PHONE é obrigatório.');
+  if (password.length < 10) throw new Error('ADMIN_PASSWORD deve ter pelo menos 10 caracteres.');
+
   const passwordHash = await bcrypt.hash(password, 12);
-  const data = {
-    name,
-    passwordHash,
-    role: UserRole.ADMIN,
-    status: AccountStatus.ACTIVE,
-    email: email ? email.trim().toLowerCase() : null,
-  };
 
-  const existing = await prisma.user.findFirst({ where: { phone: phone.trim(), role: UserRole.ADMIN } });
-  const user = existing
-    ? await prisma.user.update({ where: { id: existing.id }, data })
-    : await prisma.user.create({ data: { ...data, phone: phone.trim() } });
+  const existing = await prisma.user.findUnique({
+    where: { phone_role: { phone, role: UserRole.ADMIN } },
+  });
 
-  console.log(JSON.stringify({ id: user.id, phone: user.phone, name: user.name, role: user.role, status: user.status }, null, 2));
+  let user;
+  if (existing) {
+    user = await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        name,
+        email,
+        passwordHash,
+        status: AccountStatus.ACTIVE,
+        reviewedAt: new Date(),
+        reviewNote: null,
+      },
+    });
+  } else {
+    user = await prisma.user.create({
+      data: {
+        phone,
+        name,
+        email,
+        passwordHash,
+        role: UserRole.ADMIN,
+        status: AccountStatus.ACTIVE,
+        reviewedAt: new Date(),
+      },
+    });
+  }
+
+  const driverProfile = await prisma.driverProfile.upsert({
+    where: { userId: user.id },
+    update: { fullName: name },
+    create: {
+      userId: user.id,
+      fullName: name,
+      documentNumber: `ADMIN-${user.id.slice(0, 8).toUpperCase()}`,
+      vehicleType: 'ADMIN',
+    },
+  });
+
+  await prisma.driverWallet.upsert({
+    where: { driverId: driverProfile.id },
+    update: {},
+    create: { driverId: driverProfile.id, minimumOperatingBalance: 10000, balance: 0 },
+  });
+
+  console.log(`Administrador ${existing ? 'atualizado' : 'criado'} com sucesso.`);
+  console.log(`  id: ${user.id}`);
+  console.log(`  telefone: ${user.phone}`);
+  console.log(`  nome: ${user.name}`);
+  if (user.email) console.log(`  email: ${user.email}`);
+  console.log('  estado: ACTIVE | perfil: ADMIN');
 }
 
 main()
   .catch((error) => {
-    console.error(error);
+    console.error(error?.message || error);
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());

@@ -13,7 +13,15 @@ interface RealMapProps {
   layer?: 'street' | 'satellite';
 }
 
-const WORLD_CENTER: MapPoint = { lat: 0, lng: 0 };
+const LUANDA_CENTER: MapPoint = { lat: -8.8389, lng: 13.2894 };
+const STREET_TILES = {
+  primary: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  fallback: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+};
+const SATELLITE_TILES = {
+  primary: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  fallback: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+};
 
 export function RealMap({ value, initialCenter, compact = false, onChange, markerLabel = 'Local selecionado', interactive = Boolean(onChange), layer = 'street' }: RealMapProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -29,20 +37,39 @@ export function RealMap({ value, initialCenter, compact = false, onChange, marke
   useEffect(() => {
     if (!hostRef.current || mapRef.current) return;
 
-    const initial = value ?? initialCenter ?? WORLD_CENTER;
+    const initial = value ?? initialCenter ?? LUANDA_CENTER;
     const hasValue = Boolean(value || initialCenter);
     const map = L.map(hostRef.current, {
       zoomControl: false,
       attributionControl: true,
       scrollWheelZoom: true,
       dragging: true,
-    }).setView([initial.lat, initial.lng], hasValue ? 15 : 2);
+      worldCopyJump: true,
+    }).setView([initial.lat, initial.lng], hasValue ? 15 : 13);
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.tileLayer(layer === 'satellite' ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}' : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: layer === 'satellite' ? '&copy; Esri, Maxar, CNES/Spot, etc.' : '&copy; OpenStreetMap contributors',
-    }).addTo(map);
+
+    const tileConfig = layer === 'satellite' ? SATELLITE_TILES : STREET_TILES;
+    const primaryAttribution = layer === 'satellite' ? '&copy; Esri, Maxar, CNES/Spot, etc.' : '&copy; OpenStreetMap contributors';
+    let tileLayer = L.tileLayer(tileConfig.primary, { maxZoom: 19, attribution: primaryAttribution }).addTo(map);
+    let tileErrors = 0;
+    let usingFallback = false;
+
+    const handleTileError = () => {
+      if (usingFallback) return;
+      tileErrors += 1;
+      if (tileErrors < 2) return;
+      usingFallback = true;
+      map.removeLayer(tileLayer);
+      tileLayer = L.tileLayer(tileConfig.fallback, {
+        maxZoom: 19,
+        attribution: layer === 'satellite' ? '&copy; OpenStreetMap contributors' : '&copy; Esri, Maxar, Earthstar Geographics',
+      }).addTo(map);
+      tileLayer.on('tileerror', () => {
+        if (tileErrors < 6) tileErrors += 1;
+      });
+    };
+    tileLayer.on('tileerror', handleTileError);
 
     const marker = L.circleMarker([initial.lat, initial.lng], {
       radius: 9,
