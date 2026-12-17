@@ -9,7 +9,7 @@ A aplicação não tem registo público de administrador. A conta criada com est
 ## Pré-requisitos
 
 - Acesso ao projeto Neon da base de dados do Gás Expresso.
-- A base de dados já tem as migrações Prisma aplicadas (tabelas `User`, `DriverProfile`, `DriverWallet`, etc.).
+- As tabelas do Prisma devem existir na base de dados (`User`, `DriverProfile`, `DriverWallet`, etc.).
 - Não é necessário reiniciar o backend após criar o utilizador.
 
 ---
@@ -20,18 +20,40 @@ A aplicação não tem registo público de administrador. A conta criada com est
 2. Escolha o projeto da base de dados do Gás Expresso.
 3. Vá a **SQL Editor**.
 4. Selecione a base de dados correta (exemplo: `gas_expresso`).
-5. Cole o SQL abaixo e execute.
+5. Confirme que as tabelas existem executando:
+
+   ```sql
+   SELECT table_name
+   FROM information_schema.tables
+   WHERE table_schema = 'public'
+   ORDER BY table_name;
+   ```
+
+   Se a lista estiver vazia ou não contiver `User`, `DriverProfile` e `DriverWallet`, as migrações ainda não foram aplicadas ao Neon. Nesse caso, no terminal do repositório (`gas-expresso/backend`), aponte para o Neon e execute:
+
+   ```powershell
+   $env:DATABASE_URL="SUA_LIGACAO_NEON"
+   npx prisma generate
+   npx prisma migrate deploy
+   ```
+
+   Ou, para criar as tabelas diretamente pelo esquema:
+
+   ```powershell
+   $env:DATABASE_URL="SUA_LIGACAO_NEON"
+   npx prisma db push
+   ```
 
 ---
 
 ## Passo 2 — Gerar o hash da palavra-passe
 
-O campo `password_hash` precisa de um hash **bcrypt com custo 12**. A Neon não gera isto no SQL.
+O campo `passwordHash` precisa de um hash **bcrypt com custo 12**. A Neon não gera isto no SQL.
 
 No computador, na raiz do repositório (`LemosTech`), execute:
 
 ```powershell
-node -e "const bcrypt=require('./gas-expresso/backend/node_modules/bcrypt'); bcrypt.hash('<SUA_SENHA>', 12).then(h=>console.log(h))"
+node -e "const bcrypt=require('./gas-expresso/backend/node_modules/bcrypt'); bcrypt.hash('<SUA_SENHA>', 12).then(h=>console.log(h)).catch(e=>{console.error(e);process.exit(1)})"
 ```
 
 Substitua `<SUA_SENHA>` por uma palavra-passe com pelo menos 10 carateres. Copie o hash gerado (começa com `$2b$12$...`).
