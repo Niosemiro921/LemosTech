@@ -11,6 +11,7 @@ A aplicação não tem registo público de administrador. A conta criada com est
 - Acesso ao projeto Neon da base de dados do Gás Expresso.
 - As tabelas do Prisma devem existir na base de dados (`User`, `DriverProfile`, `DriverWallet`, etc.).
 - Não é necessário reiniciar o backend após criar o utilizador.
+- A extensão `pgcrypto` deve estar habilitada na base de dados (usada por `gen_random_uuid()`). Na Neon geralmente já está disponível; se não estiver, execute `CREATE EXTENSION IF NOT EXISTS pgcrypto;`.
 
 ---
 
@@ -62,22 +63,94 @@ Substitua `<SUA_SENHA>` por uma palavra-passe com pelo menos 10 carateres. Copie
 
 ## Passo 3 — Executar o SQL
 
+### Opção A — Script PL/pgSQL (recomendado)
+
+Substitua os valores entre colchetes antes de executar. Este bloco cria o admin se não existir, ou atualiza se já existir um admin com o mesmo telefone.
+
 ```sql
--- Substitua os valores entre colchetes antes de executar.
-WITH u AS (
-  INSERT INTO "User" (
+DO $$
+DECLARE
+    v_phone TEXT := '921531066';                 -- telefone do admin (ex: 900000001)
+    v_email TEXT := 'lemosniosemiro@gmail.com';  -- email do admin (pode ser NULL)
+    v_name TEXT := 'Niosemiro lemos';            -- nome do admin
+    v_password_hash TEXT := '$2b$12$0t3dNYwie9aA3cbNsk8xReJiFX/97VNoRXupRvXo0bQ.L1HSPJs6a';
+    v_user_id UUID;
+    v_existing_role "UserRole";
+    v_matches INTEGER;
+BEGIN
+    -- Garante que a extensão pgcrypto está disponível para gen_random_uuid()
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto') THEN
+        RAISE EXCEPTION 'Extensão pgcrypto não encontrada. Ative-a na base de dados Neon.';
+    END IF;
+
+    -- 1. Bloquear a linha do admin (se já existir) para evitar race conditions
+    SELECT id, role
+    INTO v_user_id, v_existing_role
+    FROM "User"
+    WHERE phone = v_phone
+      AND role = 'ADMIN'
+    FOR UPDATE;
+
+    IF FOUND THEN
+        -- 2. Admin já existe: atualizar os dados
+        UPDATE "User"
+        SET
+            name = v_name,
+            email = v_email,
+            password_hash = v_password_hash,
+            status = 'ACTIVE'::"AccountStatus",
+            updated_at = NOW(),
+            reviewed_at = NOW(),
+            review_note = NULL
+        WHERE id = v_user_id;
+
+        RAISE NOTICE 'Administrador existente atualizado. ID: %', v_user_id;
+    ELSE
+        -- 3. Não existe: criar novo administrador
+        INSERT INTO "User" (
+            id, phone, email, name, password_hash, role, status,
+            created_at, updated_at, reviewed_at, review_note
+        ) VALUES (
+            gen_random_uuid(),
+            v_phone,
+            v_email,
+            v_name,
+            v_password_hash,
+            'ADMIN'::"UserRole",
+            'ACTIVE'::"AccountStatus",
+            NOW(),
+            NOW(),
+            NOW(),
+            NULL
+        )
+        RETURNING id INTO v_user_id;
+
+        RAISE NOTICE 'Administrador criado com sucesso. ID: %', v_user_id;
+    END IF;
+END $$;
+```
+
+> ⚠️ Atenção: no schema atual da aplicação, o campo `phone` é **obrigatório** (`NOT NULL`) e a unicidade é por `[phone, role]`. Não é possível criar um admin sem telefone neste schema. Se precisar de login por email sem telefone, é preciso alterar o schema do Prisma primeiro.
+
+### Opção B — SQL simples com ON CONFLICT
+
+Alternativa mais curta, sem blocos PL/pgSQL:
+
+```sql
+-- Substitua os valores antes de executar.
+INSERT INTO "User" (
     phone, name, email, password_hash, role, status,
     created_at, updated_at, reviewed_at, review_note
-  ) VALUES (
-    '921531066',           -- exemplo: 900000001
-    'Niosemiro lemos',               -- exemplo: Administrador do Sistema
-    'niosemirol@gmail.com',               -- exemplo: admin@seudominio.com ou NULL
-    '$2b$12$0t3dNYwie9aA3cbNsk8xReJiFX/97VNoRXupRvXo0bQ.L1HSPJs6a',          -- cole o resultado do passo 2
+) VALUES (
+    '921531066',                                          -- telefone do admin
+    'Niosemiro lemos',                                    -- nome
+    'lemosniosemiro@gmail.com',                           -- email (ou NULL)
+    '$2b$12$COLE_AQUI_O_HASH_GERADO_NO_PASSO_2',          -- hash bcrypt custo 12
     'ADMIN'::"UserRole",
     'ACTIVE'::"AccountStatus",
     now(), now(), now(), NULL
-  )
-  ON CONFLICT (phone, role) DO UPDATE SET
+)
+ON CONFLICT (phone, role) DO UPDATE SET
     name = EXCLUDED.name,
     email = EXCLUDED.email,
     password_hash = EXCLUDED.password_hash,
@@ -85,48 +158,8 @@ WITH u AS (
     reviewed_at = now(),
     review_note = NULL,
     updated_at = now()
-  RETURNING id
-),
-p AS (
-  INSERT INTO "DriverProfile" (
-    user_id, full_name, document_number, vehicle_type,
-    vehicle_capacity_kg, experience_years, rating_average,
-    acceptance_rate, created_at, updated_at
-  )
-  SELECT
-    id,
-    '<NOME_DO_ADMIN>',
-    'ADMIN-' || upper(substring(id::text from 1 for 8)),
-    'ADMIN',
-    45,
-    0,
-    5,
-    1,
-    now(),
-    now()
-  FROM u
-  ON CONFLICT (user_id) DO UPDATE SET
-    full_name = EXCLUDED.full_name,
-    vehicle_type = EXCLUDED.vehicle_type,
-    updated_at = now()
-  RETURNING id
-)
-INSERT INTO "DriverWallet" (
-  driver_id, balance, reserved_balance, minimum_operating_balance,
-  created_at, updated_at
-)
-SELECT
-  id, 0, 0, 10000, now(), now()
-FROM p
-ON CONFLICT (driver_id) DO UPDATE SET
-  minimum_operating_balance = EXCLUDED.minimum_operating_balance,
-  updated_at = now();
+RETURNING id;
 ```
-
-O que este SQL faz:
-- Cria ou atualiza o utilizador com `role = ADMIN` e `status = ACTIVE`.
-- Cria o perfil de administrador em `DriverProfile` com tipo de veículo `ADMIN`.
-- Cria a carteira operacional em `DriverWallet` com saldo mínimo `10000`.
 
 ---
 
@@ -175,7 +208,7 @@ Use o telefone e a palavra-passe definidos no passo 2/3.
 
 ---
 
-## Alternativa via script
+## Alternativa via script Node
 
 Se preferir não executar SQL manualmente, existe o script:
 
