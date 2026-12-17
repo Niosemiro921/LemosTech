@@ -47,10 +47,10 @@ WITH u AS (
     phone, name, email, password_hash, role, status,
     created_at, updated_at, reviewed_at, review_note
   ) VALUES (
-    '<TELEFONE_DO_ADMIN>',           -- exemplo: 900000001
-    '<NOME_DO_ADMIN>',               -- exemplo: Administrador do Sistema
-    '<EMAIL_OU_NULL>',               -- exemplo: admin@seudominio.com ou NULL
-    '<HASH_BCRYPT_GERADO>',          -- cole o resultado do passo 2
+    '921531066',           -- exemplo: 900000001
+    'Niosemiro lemos',               -- exemplo: Administrador do Sistema
+    'niosemirol@gmail.com',               -- exemplo: admin@seudominio.com ou NULL
+    '$2b$12$0t3dNYwie9aA3cbNsk8xReJiFX/97VNoRXupRvXo0bQ.L1HSPJs6a',          -- cole o resultado do passo 2
     'ADMIN'::"UserRole",
     'ACTIVE'::"AccountStatus",
     now(), now(), now(), NULL
